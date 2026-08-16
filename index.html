@@ -893,7 +893,7 @@ function FillModal({vehicleId,existing,onClose,onSave,allFills=[],vehicle=null})
 
   // Km parcourus depuis le dernier plein = compteur saisi - km compteur au dernier plein
   const kmFromCompteur=(compteurVal!==''&&trackedKmTotal!=null&&+compteurVal>trackedKmTotal)
-    ?Math.round(+compteurVal-trackedKmTotal)
+    ?Math.round((+compteurVal-trackedKmTotal)*10)/10
     :null;
 
   // Km effectif pour preview
@@ -956,7 +956,7 @@ function FillModal({vehicleId,existing,onClose,onSave,allFills=[],vehicle=null})
           React.createElement('input',{type:'number',inputMode:'decimal',step:'1',className:'form-input',placeholder:'ex: 15420',value:compteurVal,onChange:e=>setCompteurVal(e.target.value)}),
           trackedKmTotal!=null&&React.createElement('div',{style:{marginTop:8,padding:'8px 12px',background:'var(--surface2)',borderRadius:8,fontSize:12,color:'var(--text-dim)',display:'flex',justifyContent:'space-between',alignItems:'center'}},
             React.createElement('span',null,'Compteur au dernier plein : '+(trackedKmTotal!=null?Math.round(trackedKmTotal).toLocaleString('fr-CH')+' km':'non défini')),
-            kmFromCompteur!=null&&kmFromCompteur>0&&React.createElement('span',{style:{fontWeight:700,color:'#10B981'}},'+'+kmFromCompteur.toLocaleString('fr-CH')+' km parcourus')
+            kmFromCompteur!=null&&kmFromCompteur>0&&React.createElement('span',{style:{fontWeight:700,color:'#10B981'}},'+' +(kmFromCompteur%1===0?kmFromCompteur:(Math.round(kmFromCompteur*10)/10))+' km parcourus')
           ),
           trackedKmTotal===null&&React.createElement('div',{style:{marginTop:6,fontSize:11,color:'var(--red)'}}, '⚠️ Premier plein : utilisez le mode Km parcourus')
         )
@@ -1139,9 +1139,15 @@ function GearModal({existing,onClose,onSave}){
 function ServiceModal({vehicleId,existing,onClose,onSave,vehicle=null}){
   const today=new Date().toISOString().slice(0,10);
   const [f,setF]=useState(existing?{date:existing.date,km:existing.km,checks:[...existing.checks],note:existing.note||''}:{date:today,km:'',checks:[],note:''});
+  const [resetService,setResetService]=useState(false);
   const set=(k,v)=>setF(p=>({...p,[k]:v}));
   const toggleCheck=id=>setF(p=>({...p,checks:p.checks.includes(id)?p.checks.filter(x=>x!==id):[...p.checks,id]}));
-  const save=()=>{if(!f.date||!f.km){alert('Remplissez la date et le kilométrage.');return;}onSave({id:existing?.id||uid(),vehicleId,date:f.date,km:+f.km,checks:f.checks,note:f.note});onClose();};
+  const hasInterval=!!(vehicle?.serviceIntervalKm||vehicle?.serviceIntervalMonths);
+  const save=()=>{
+    if(!f.date||!f.km){alert('Remplissez la date et le kilométrage.');return;}
+    onSave({id:existing?.id||uid(),vehicleId,date:f.date,km:+f.km,checks:f.checks,note:f.note,resetService});
+    onClose();
+  };
   return React.createElement(Modal,{title:existing?'✏️ Modifier le service':'🛠️ Nouveau service',onClose},
     React.createElement('div',{className:'form-section'},React.createElement('div',{className:'form-row'},
       React.createElement('div',null,React.createElement('label',{className:'form-label'},'Date *'),React.createElement('input',{type:'date',className:'form-input',value:f.date,onChange:e=>set('date',e.target.value)})),
@@ -1155,7 +1161,29 @@ function ServiceModal({vehicleId,existing,onClose,onSave,vehicle=null}){
       React.createElement('label',{className:'form-label'},'Notes supplémentaires'),
       React.createElement('textarea',{className:'form-input',placeholder:'Ex: Remplacement amortisseurs…',value:f.note,onChange:e=>set('note',e.target.value)})
     ),
-    React.createElement('div',{className:'form-section'},React.createElement('button',{className:'btn-primary',style:{background:'var(--teal)'},onClick:save},existing?'Enregistrer':'🛠️ Enregistrer le service')),
+    // Reset service checkbox — uniquement si intervalles configurés
+    hasInterval&&React.createElement('div',{
+      onClick:()=>setResetService(r=>!r),
+      style:{
+        margin:'0 20px 16px',padding:'14px 16px',borderRadius:12,cursor:'pointer',
+        border:'2px solid '+(resetService?'var(--teal)':'var(--border)'),
+        background:resetService?'rgba(20,184,166,.08)':'var(--surface2)',
+        display:'flex',alignItems:'center',gap:12,transition:'all .2s'
+      }
+    },
+      React.createElement('div',{style:{
+        width:24,height:24,borderRadius:6,flexShrink:0,
+        border:'2px solid '+(resetService?'var(--teal)':'var(--border)'),
+        background:resetService?'var(--teal)':'transparent',
+        display:'flex',alignItems:'center',justifyContent:'center',
+        fontSize:14,color:'#fff',fontWeight:700,transition:'all .2s'
+      }},resetService?'✓':''),
+      React.createElement('div',null,
+        React.createElement('div',{style:{fontSize:14,fontWeight:700,color:resetService?'var(--teal)':'var(--text)'}},'🔄 Réinitialiser le compteur de service'),
+        React.createElement('div',{style:{fontSize:11,color:'var(--text-dim)',marginTop:2}},"Remet le compte à rebours à zéro à partir d'aujourd'hui")
+      )
+    ),
+    React.createElement('div',{className:'form-section'},React.createElement('button',{type:'button',className:'btn-primary',style:{background:'var(--teal)'},onClick:save},existing?'Enregistrer':'🛠️ Enregistrer le service')),
   );
 }
 
@@ -1427,7 +1455,7 @@ function Settings({data,exportData,importRef,setData,defState,setShowVehicleEdit
     React.createElement('div',{className:'card'},
       React.createElement('div',{className:'card-title'},'À propos'),
       React.createElement('div',{style:{fontSize:13,color:'var(--text-dim)',lineHeight:1.8,marginBottom:14}},
-        'CarbuTrack v6.2.9',React.createElement('br'),
+        'CarbuTrack v6.3.3',React.createElement('br'),
         React.createElement('strong',{style:{color:'var(--text)'}},'📱 iPhone : '),
         'Safari → Partager → Sur l\'écran d\'accueil',React.createElement('br'),
         React.createElement('strong',{style:{color:'var(--text)'}},'💻 Windows : '),
@@ -2341,7 +2369,20 @@ function App(){
 
   const saveFill=fill=>setData(d=>({...d,fills:d.fills.find(f=>f.id===fill.id)?d.fills.map(f=>f.id===fill.id?fill:f):[fill,...d.fills]}));
   const savePart=part=>setData(d=>({...d,parts:(d.parts||[]).find(p=>p.id===part.id)?(d.parts||[]).map(p=>p.id===part.id?part:p):[part,...(d.parts||[])]}));
-  const saveService=svc=>setData(d=>({...d,services:(d.services||[]).find(s=>s.id===svc.id)?(d.services||[]).map(s=>s.id===svc.id?svc:s):[svc,...(d.services||[])]}));
+  const saveService=svc=>{
+    const {resetService,...svcData}=svc;
+    setData(d=>{
+      let services=(d.services||[]).find(s=>s.id===svcData.id)
+        ?(d.services||[]).map(s=>s.id===svcData.id?svcData:s)
+        :[svcData,...(d.services||[])];
+      // Si reset demandé : ajoute une entrée Reset avec les mêmes km/date
+      if(resetService&&!svc.id.startsWith('reset_')){
+        const resetEntry={id:'reset_'+uid(),vehicleId:svcData.vehicleId,date:svcData.date,km:svcData.km,checks:[],note:'🔄 Reset service'};
+        services=[resetEntry,...services.filter(s=>s.id!==resetEntry.id)];
+      }
+      return{...d,services};
+    });
+  };
   const saveVehicle=v=>{setData(d=>({...d,vehicles:d.vehicles.find(x=>x.id===v.id)?d.vehicles.map(x=>x.id===v.id?v:x):[...d.vehicles,v]}));setActiveV(v.id);};
   const saveGear=g=>setData(d=>({...d,gear:(d.gear||[]).find(x=>x.id===g.id)?(d.gear||[]).map(x=>x.id===g.id?g:x):[g,...(d.gear||[])]}));
   const [showExport,setShowExport]=useState(false);
@@ -2811,8 +2852,13 @@ function App(){
     const status=calcServiceStatus(vehicle,vServices,vFills);
     const hasInterval=!!(vehicle?.serviceIntervalKm||vehicle?.serviceIntervalMonths);
     const PBar=({pct,color})=>React.createElement('div',{style:{height:4,background:'var(--border)',borderRadius:2,marginTop:8,overflow:'hidden'}},React.createElement('div',{style:{height:'100%',borderRadius:2,width:Math.min(100,pct*100).toFixed(1)+'%',background:color,transition:'width .5s'}}));
+
+    // Reset service : crée une entrée vide avec km actuel = remet le compteur à zéro
     return React.createElement('div',{className:'page-wrap'},
-      React.createElement('div',{className:'page-header'},React.createElement('div',null,React.createElement('div',{className:'page-title'},'🛠️ Service'),React.createElement('div',{className:'page-subtitle'},vServices.length+' service'+(vServices.length!==1?'s':'')+' enregistré'+(vServices.length!==1?'s':''))),addBtn(()=>setShowAddService(true),'var(--teal)')),
+      React.createElement('div',{className:'page-header'},
+        React.createElement('div',null,React.createElement('div',{className:'page-title'},'🛠️ Service'),React.createElement('div',{className:'page-subtitle'},vServices.length+' service'+(vServices.length!==1?'s':'')+' enregistré'+(vServices.length!==1?'s':''))),
+        addBtn(()=>setShowAddService(true),'var(--teal)')
+      ),
       React.createElement(VehicleBar),
       status&&(status.isUrgent||status.isWarning)&&React.createElement('div',{className:'service-alert '+(status.isUrgent?'urgent':'warning')},
         React.createElement('div',{style:{display:'flex',alignItems:'flex-start',gap:12}},
@@ -2852,9 +2898,13 @@ function App(){
         ?React.createElement('div',{className:'empty'},React.createElement('div',{className:'empty-icon'},'🛠️'),React.createElement('div',{className:'empty-title'},'Aucun service enregistré'),React.createElement('div',{className:'empty-desc'},'Appuyez sur + pour ajouter votre première révision.'))
         :vServices.map(sv=>{
           const done=SERVICE_ITEMS_ALL.filter(i=>sv.checks.includes(i.id));
-          return React.createElement('div',{key:sv.id,className:'service-item'},
+          const isReset=sv.note==='🔄 Reset service'&&done.length===0;
+          return React.createElement('div',{key:sv.id,className:'service-item',style:isReset?{opacity:.7,borderLeft:'3px solid var(--amber)'}:{}},
             React.createElement('div',{className:'service-header'},
-              React.createElement('div',null,React.createElement('div',{className:'service-km'},sv.km.toLocaleString('fr-CH')+' km'),React.createElement('div',{className:'service-date'},fmtDate(sv.date))),
+              React.createElement('div',null,
+                React.createElement('div',{className:'service-km',style:isReset?{color:'var(--amber)'}:{}},isReset?'🔄 Reset':sv.km.toLocaleString('fr-CH')+' km'),
+                React.createElement('div',{className:'service-date'},fmtDate(sv.date)+(isReset?' · Compteur remis à zéro':''))
+              ),
               React.createElement('div',{style:{display:'flex',gap:8}},
                 React.createElement('button',{onClick:()=>setEditService(sv),style:{background:'var(--surface2)',border:'1px solid var(--border)',borderRadius:8,width:32,height:32,cursor:'pointer',fontSize:14,display:'flex',alignItems:'center',justifyContent:'center'}},'✏️'),
                 React.createElement('button',{onClick:()=>setConfirm({msg:'Supprimer ce service ?',cb:()=>setData(d=>({...d,services:(d.services||[]).filter(x=>x.id!==sv.id)}))}),style:{background:'rgba(239,68,68,.1)',border:'1px solid rgba(239,68,68,.25)',borderRadius:8,width:32,height:32,cursor:'pointer',fontSize:14,display:'flex',alignItems:'center',justifyContent:'center'}},'🗑')

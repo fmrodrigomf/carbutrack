@@ -332,12 +332,13 @@ const getEffectiveTheme=()=>{
 const KEY='carbutrack_v7';
 const defState=()=>({
   vehicles:[
-    {id:'v1',name:'Mon véhicule',iconId:'car',purchasePrice:null,purchaseKm:null,extraKm:0,insurancePrice:null,insuranceSince:null,serviceIntervalKm:null,serviceIntervalMonths:null},
+    {id:'v1',name:'Mon véhicule',iconId:'car',purchasePrice:null,purchaseKm:null,extraKm:0,insurancePrice:null,insuranceSince:null,insuranceFreq:1,serviceIntervalKm:null,serviceIntervalMonths:null,drivingModes:[{id:'dm1',name:'Ville',emoji:'🏙️',color:'#3B82F6'},{id:'dm2',name:'Autoroute',emoji:'🛣️',color:'#10B981'},{id:'dm3',name:'Sport',emoji:'🏎️',color:'#EF4444'},{id:'dm4',name:'Eco',emoji:'🌱',color:'#22C55E'},{id:'dm5',name:'Mixte',emoji:'🔀',color:'#F59E0B'}]},
   ],
   fills:[],
   parts:[],
   services:[],
-  gear:[]
+  gear:[],
+  suppliers:[] // liste globale des fournisseurs
 });
 const loadData=()=>{
   try{
@@ -350,7 +351,8 @@ const loadData=()=>{
     if(!d.services)d.services=[];
     if(!d.parts)d.parts=[];
     if(!d.gear)d.gear=[];
-    d.vehicles=d.vehicles.map(v=>({purchasePrice:null,purchaseKm:null,extraKm:0,insurancePrice:null,insuranceSince:null,serviceIntervalKm:null,serviceIntervalMonths:null,...v}));
+    if(!d.suppliers)d.suppliers=[];
+    d.vehicles=d.vehicles.map(v=>({purchasePrice:null,purchaseKm:null,extraKm:0,insurancePrice:null,insuranceSince:null,insuranceFreq:1,serviceIntervalKm:null,serviceIntervalMonths:null,drivingModes:[{id:'dm1',name:'Ville',emoji:'🏙️',color:'#3B82F6'},{id:'dm2',name:'Autoroute',emoji:'🛣️',color:'#10B981'},{id:'dm3',name:'Sport',emoji:'🏎️',color:'#EF4444'},{id:'dm4',name:'Eco',emoji:'🌱',color:'#22C55E'},{id:'dm5',name:'Mixte',emoji:'🔀',color:'#F59E0B'}],...v}));
     d.fills=d.fills.map(f=>({station:null,...f}));
     d.parts=d.parts.map(p=>({isMaintenance:false,partType:p.isMaintenance?'maintenance':'tuning',cleaningType:null,parkingType:null,...p}));
     return d;
@@ -861,12 +863,67 @@ const calcRecords=(fills)=>{
   };
 };
 
-function FillModal({vehicleId,existing,onClose,onSave,allFills=[],vehicle=null}){
+// ── Changelog ─────────────────────────────────────────────────────────────
+const CHANGELOG=[
+  {version:'6.3.4',date:'2026',items:[
+    '🏪 Champ Fournisseur sur toutes les pieces Achat',
+    '🔍 Barre de recherche par fournisseur dans Achat',
+    '🆕 Popup Nouveautes a chaque mise a jour',
+    '📋 Historique des mises a jour dans Reglages',
+  ]},
+  {version:'6.3.3',date:'2026',items:[
+    '🔢 Correction calcul km compteur (decimales exactes)',
+    '🔄 Suppression bouton Reset redondant dans Service',
+  ]},
+  {version:'6.3.2',date:'2026',items:[
+    '🛠️ Case a cocher Reset service dans le formulaire',
+    '🐛 Correction decimale km compteur',
+  ]},
+  {version:'6.3.0',date:'2026',items:[
+    '🔄 Reset service integre au formulaire de service',
+    '🐛 Correction composants manquants',
+  ]},
+  {version:'6.2.9',date:'2026',items:[
+    '📏 Toggle km parcourus vs km compteur dans les pleins',
+    '🔧 Corrections diverses',
+  ]},
+  {version:'6.2.0',date:'2026',items:[
+    '🏍️ Checklist maintenance adaptee voiture/moto',
+    '🔧 Pieces personnalisees dans maintenance',
+    '🏆 Correction bug badges',
+    '📋 Sections repliables Dashboard',
+    '⚙️ Reglages en menus deroulants',
+    '🔩 Joint de vidange voiture et moto',
+  ]},
+  {version:'6.1.0',date:'2026',items:[
+    '⛽ Carburant prefere memorise par station',
+    '🏆 Badges et Records personnels (14 badges)',
+    '📸 Rapport image partageable',
+    '🌗 Mode sombre automatique (suit le theme OS)',
+    '🅿️ Categorie Parking / Peages / Vignette',
+  ]},
+  {version:'6.0.0',date:'2026',items:[
+    '🎒 Onglet Equipement (hors vehicule)',
+    '🧽 Categorie Nettoyage dans Achat',
+    '📖 Tutoriel au premier lancement',
+    '📊 Rapport mensuel automatique',
+    '📲 QR code dans Reglages',
+  ]},
+];
+
+
+function FillModal({vehicleId,existing,onClose,onSave,allFills=[],vehicle=null,drivingModes=[]}){
   const today=new Date().toISOString().slice(0,10);
   const getSmartDefaults=()=>{
-    if(!allFills.length) return{fuelType:'SP95',station:null};
+    if(!allFills.length) return{fuelType:'SP95',station:null,drivingMode:null};
     const last=allFills[0];
-    return{fuelType:last.fuelType||'SP95',station:last.station||null};
+    // Most used driving mode
+    const modeCounts={};
+    allFills.forEach(f=>{if(f.drivingMode)modeCounts[f.drivingMode]=(modeCounts[f.drivingMode]||0)+1;});
+    const topMode=Object.keys(modeCounts).length>0
+      ?Object.entries(modeCounts).sort((a,b)=>b[1]-a[1])[0][0]
+      :null;
+    return{fuelType:last.fuelType||'SP95',station:last.station||null,drivingMode:topMode};
   };
   const getPreferredFuelForStation=stationId=>{
     if(!stationId||!allFills.length) return null;
@@ -878,8 +935,8 @@ function FillModal({vehicleId,existing,onClose,onSave,allFills=[],vehicle=null})
   };
   const smartDef=getSmartDefaults();
   const [f,setF]=useState(existing
-    ?{date:existing.date,pricePerL:existing.pricePerL,quantity:existing.quantity,fuelType:existing.fuelType,km:existing.km,note:existing.note||'',station:existing.station||null}
-    :{date:today,pricePerL:'',quantity:'',fuelType:smartDef.fuelType,km:'',note:'',station:smartDef.station});
+    ?{date:existing.date,pricePerL:existing.pricePerL,quantity:existing.quantity,fuelType:existing.fuelType,km:existing.km,note:existing.note||'',station:existing.station||null,drivingMode:existing.drivingMode||null}
+    :{date:today,pricePerL:'',quantity:'',fuelType:smartDef.fuelType,km:'',note:'',station:smartDef.station,drivingMode:smartDef.drivingMode||null});
   const [kmMode,setKmMode]=useState('parcourus'); // 'parcourus' | 'compteur'
   const [compteurVal,setCompteurVal]=useState('');
   const set=(k,v)=>setF(p=>({...p,[k]:v}));
@@ -914,7 +971,7 @@ function FillModal({vehicleId,existing,onClose,onSave,allFills=[],vehicle=null})
       if(trackedKmTotal===null||trackedKmTotal===0){alert('Définissez le km de départ dans Réglages ou utilisez le mode Km parcourus.');return;}
       if(kmFromCompteur===null||kmFromCompteur<=0){alert('Le km compteur doit être supérieur au compteur du dernier plein ('+Math.round(trackedKmTotal).toLocaleString('fr-CH')+' km).');return;}finalKm=kmFromCompteur;
     }
-    onSave({id:existing?.id||uid(),vehicleId,date:f.date,pricePerL:+f.pricePerL,quantity:+f.quantity,fuelType:f.fuelType,km:finalKm,note:f.note,station:f.station});
+    onSave({id:existing?.id||uid(),vehicleId,date:f.date,pricePerL:+f.pricePerL,quantity:+f.quantity,fuelType:f.fuelType,km:finalKm,note:f.note,station:f.station,drivingMode:f.drivingMode||null});
     onClose();
   };
 
@@ -962,6 +1019,13 @@ function FillModal({vehicleId,existing,onClose,onSave,allFills=[],vehicle=null})
         )
     ),
     React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Note'),React.createElement('input',{type:'text',className:'form-input',placeholder:'Optionnel…',value:f.note,onChange:e=>set('note',e.target.value)})),
+    drivingModes.length>0&&React.createElement('div',{className:'form-section'},
+      React.createElement('label',{className:'form-label'},'Mode de conduite (optionnel)'),
+      React.createElement('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},
+        React.createElement('button',{type:'button',onClick:()=>set('drivingMode',null),style:{padding:'7px 12px',borderRadius:20,border:'1px solid '+(f.drivingMode===null?'var(--amber)':'var(--border)'),background:f.drivingMode===null?'rgba(245,158,11,.15)':'none',color:f.drivingMode===null?'var(--amber)':'var(--text-dim)',fontSize:12,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}},'Aucun'),
+        drivingModes.map(m=>React.createElement('button',{key:m.id,type:'button',onClick:()=>set('drivingMode',m.id),style:{padding:'7px 12px',borderRadius:20,border:'1px solid '+(f.drivingMode===m.id?m.color:'var(--border)'),background:f.drivingMode===m.id?m.color+'22':'none',color:f.drivingMode===m.id?m.color:'var(--text-dim)',fontSize:12,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}},m.emoji+' '+m.name))
+      )
+    ),
     (total||l100)&&React.createElement('div',{className:'modal-preview'},
       total&&React.createElement('div',{className:'preview-item'},React.createElement('div',{className:'preview-val',style:{color:'#F59E0B'}},total+' CHF'),React.createElement('div',{className:'preview-lbl'},'Total')),
       l100&&React.createElement('div',{className:'preview-item'},React.createElement('div',{className:'preview-val',style:{color:'#3B82F6'}},l100+' L'),React.createElement('div',{className:'preview-lbl'},'L/100km')),
@@ -972,15 +1036,50 @@ function FillModal({vehicleId,existing,onClose,onSave,allFills=[],vehicle=null})
 }
 
 // ── Part Modal ─────────────────────────────────────────────────────────────
-function PartModal({vehicleId,existing,onClose,onSave,vehicle=null}){
+// ── SupplierInput — champ fournisseur avec suggestions ─────────────────────
+function SupplierInput({value,onChange,suppliers=[]}){
+  const [open,setOpen]=useState(false);
+  const filtered=suppliers.filter(s=>s.toLowerCase().includes((value||'').toLowerCase())&&s!==value);
+  return React.createElement('div',{style:{position:'relative'}},
+    React.createElement('input',{
+      type:'text',className:'form-input',
+      placeholder:'Amazon, Dafy Moto, Garage XY…',
+      value:value||'',
+      onChange:e=>{onChange(e.target.value);setOpen(true);},
+      onFocus:()=>setOpen(true),
+      onBlur:()=>setTimeout(()=>setOpen(false),150),
+    }),
+    open&&(filtered.length>0||(suppliers.length>0&&!value))&&React.createElement('div',{style:{
+      position:'absolute',top:'100%',left:0,right:0,
+      background:'var(--surface)',border:'1px solid var(--border)',
+      borderRadius:'0 0 10px 10px',zIndex:50,
+      maxHeight:160,overflowY:'auto',
+      boxShadow:'0 4px 16px rgba(0,0,0,.3)'
+    }},
+      (value?filtered:suppliers).map(s=>React.createElement('div',{
+        key:s,
+        onMouseDown:()=>{onChange(s);setOpen(false);},
+        style:{padding:'10px 14px',cursor:'pointer',fontSize:13,
+               borderBottom:'1px solid var(--border)',
+               display:'flex',alignItems:'center',gap:8}
+      },
+        React.createElement('span',{style:{fontSize:14}},'🏪'),
+        s
+      ))
+    )
+  );
+}
+
+
+function PartModal({vehicleId,existing,onClose,onSave,vehicle=null,drivingModes=[],suppliers=[],onAddSupplier=null}){
   const today=new Date().toISOString().slice(0,10);
   const initItemPrices=()=>existing?.itemPrices?{...existing.itemPrices}:{};
   const initChecks=()=>existing?.checks?[...existing.checks]:[];
   const initCustomItems=()=>existing?.customItems?[...existing.customItems]:[];
   const initType=existing?(existing.partType||(existing.isMaintenance?'maintenance':'tuning')):'tuning';
   const [f,setF]=useState(existing
-    ?{date:existing.date,name:existing.name||'',price:existing.price,note:existing.note||'',partType:initType,cleaningType:existing.cleaningType||'quick',parkingType:existing.parkingType||'parking'}
-    :{date:today,name:'',price:'',note:'',partType:'tuning',cleaningType:'quick',parkingType:'parking'});
+    ?{date:existing.date,name:existing.name||'',price:existing.price,note:existing.note||'',supplier:existing.supplier||'',partType:initType,cleaningType:existing.cleaningType||'quick',parkingType:existing.parkingType||'parking'}
+    :{date:today,name:'',price:'',note:'',supplier:'',partType:'tuning',cleaningType:'quick',parkingType:'parking'});
   const [checks,setChecks]=useState(initChecks);
   const [itemPrices,setItemPrices]=useState(initItemPrices);
   const [customItems,setCustomItems]=useState(initCustomItems);
@@ -1004,18 +1103,18 @@ function PartModal({vehicleId,existing,onClose,onSave,vehicle=null}){
       const finalName=f.name||autoName||'Maintenance';
       const finalPrice=f.price&&+f.price>0?+f.price:computedTotal>0?computedTotal:0;
       if(finalPrice===0){alert('Indiquez au moins un prix.');return;}
-      onSave({id:existing?.id||uid(),vehicleId,date:f.date,name:finalName,price:finalPrice,note:f.note,isMaintenance:true,partType:'maintenance',checks,itemPrices,cleaningType:null,parkingType:null,customItems});
+      onSave({id:existing?.id||uid(),vehicleId,date:f.date,name:finalName,price:finalPrice,note:f.note,supplier:f.supplier,isMaintenance:true,partType:'maintenance',checks,itemPrices,cleaningType:null,parkingType:null,customItems});
     } else if(isClean){
       if(!f.price||+f.price<=0){alert('Indiquez un prix.');return;}
       const ct=CLEANING_TYPES[f.cleaningType]||CLEANING_TYPES.quick;
-      onSave({id:existing?.id||uid(),vehicleId,date:f.date,name:f.name||ct.label,price:+f.price,note:f.note,isMaintenance:false,partType:'cleaning',checks:[],itemPrices:{},cleaningType:f.cleaningType,parkingType:null,customItems:[]});
+      onSave({id:existing?.id||uid(),vehicleId,date:f.date,name:f.name||ct.label,price:+f.price,note:f.note,supplier:f.supplier,isMaintenance:false,partType:'cleaning',checks:[],itemPrices:{},cleaningType:f.cleaningType,parkingType:null,customItems:[]});
     } else if(isPark){
       if(!f.price||+f.price<=0){alert('Indiquez un prix.');return;}
       const pt=PARKING_TYPES[f.parkingType||'parking']||PARKING_TYPES.parking;
-      onSave({id:existing?.id||uid(),vehicleId,date:f.date,name:f.name||pt.label,price:+f.price,note:f.note,isMaintenance:false,partType:'parking',checks:[],itemPrices:{},cleaningType:null,parkingType:f.parkingType||'parking',customItems:[]});
+      onSave({id:existing?.id||uid(),vehicleId,date:f.date,name:f.name||pt.label,price:+f.price,note:f.note,supplier:f.supplier,isMaintenance:false,partType:'parking',checks:[],itemPrices:{},cleaningType:null,parkingType:f.parkingType||'parking',customItems:[]});
     } else {
       if(!f.name||!f.price){alert('Remplissez tous les champs.');return;}
-      onSave({id:existing?.id||uid(),vehicleId,date:f.date,name:f.name,price:+f.price,note:f.note,isMaintenance:false,partType:'tuning',checks:[],itemPrices:{},cleaningType:null,parkingType:null,customItems:[]});
+      onSave({id:existing?.id||uid(),vehicleId,date:f.date,name:f.name,price:+f.price,note:f.note,supplier:f.supplier,isMaintenance:false,partType:'tuning',checks:[],itemPrices:{},cleaningType:null,parkingType:null,customItems:[]});
     }
     onClose();
   };
@@ -1032,7 +1131,15 @@ function PartModal({vehicleId,existing,onClose,onSave,vehicle=null}){
     pType==='tuning'&&React.createElement(React.Fragment,null,
       React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Nom de la pièce *'),React.createElement('input',{type:'text',className:'form-input',placeholder:'Filtre K&N, Pot Akrapovic…',value:f.name,onChange:e=>set('name',e.target.value)})),
       React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Prix CHF *'),React.createElement('input',{type:'number',inputMode:'decimal',step:'0.01',className:'form-input',placeholder:'350.00',value:f.price,onChange:e=>set('price',e.target.value)})),
+      React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Fournisseur / Atelier'),React.createElement(SupplierInput,{value:f.supplier,onChange:v=>set('supplier',v),suppliers})),
       React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Note'),React.createElement('input',{type:'text',className:'form-input',placeholder:'Optionnel…',value:f.note,onChange:e=>set('note',e.target.value)})),
+    drivingModes.length>0&&React.createElement('div',{className:'form-section'},
+      React.createElement('label',{className:'form-label'},'Mode de conduite (optionnel)'),
+      React.createElement('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},
+        React.createElement('button',{type:'button',onClick:()=>set('drivingMode',null),style:{padding:'7px 12px',borderRadius:20,border:'1px solid '+(f.drivingMode===null?'var(--amber)':'var(--border)'),background:f.drivingMode===null?'rgba(245,158,11,.15)':'none',color:f.drivingMode===null?'var(--amber)':'var(--text-dim)',fontSize:12,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}},'Aucun'),
+        drivingModes.map(m=>React.createElement('button',{key:m.id,type:'button',onClick:()=>set('drivingMode',m.id),style:{padding:'7px 12px',borderRadius:20,border:'1px solid '+(f.drivingMode===m.id?m.color:'var(--border)'),background:f.drivingMode===m.id?m.color+'22':'none',color:f.drivingMode===m.id?m.color:'var(--text-dim)',fontSize:12,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}},m.emoji+' '+m.name))
+      )
+    ),
       f.price&&React.createElement('div',{style:{margin:'0 20px 16px',background:'rgba(168,85,247,.08)',border:'1px solid rgba(168,85,247,.2)',borderRadius:12,padding:'12px 16px',textAlign:'center'}},React.createElement('div',{style:{fontSize:20,fontWeight:700,color:'var(--purple)',fontVariantNumeric:'tabular-nums'}},parseFloat(f.price).toFixed(2)+' CHF'))
     ),
     pType==='maintenance'&&React.createElement(React.Fragment,null,
@@ -1063,6 +1170,7 @@ function PartModal({vehicleId,existing,onClose,onSave,vehicle=null}){
         )
       ),
       React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Note / atelier'),React.createElement('input',{type:'text',className:'form-input',placeholder:'Optionnel…',value:f.note,onChange:e=>set('note',e.target.value)})),
+      React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Fournisseur / Atelier'),React.createElement(SupplierInput,{value:f.supplier,onChange:v=>set('supplier',v),suppliers})),
       React.createElement('div',{style:{margin:'0 20px 12px',background:'rgba(249,115,22,.08)',border:'1px solid rgba(249,115,22,.2)',borderRadius:12,padding:'12px 16px'}},
         React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
           React.createElement('span',{style:{fontSize:11,color:'var(--text-muted)',fontWeight:600,textTransform:'uppercase'}},'Total calculé'),
@@ -1078,13 +1186,15 @@ function PartModal({vehicleId,existing,onClose,onSave,vehicle=null}){
       React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Type de nettoyage'),React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:6}},Object.entries(CLEANING_TYPES).map(([id,c])=>React.createElement('div',{key:id,onClick:()=>set('cleaningType',id),style:{padding:'8px 4px',borderRadius:10,border:'2px solid '+(f.cleaningType===id?'#06B6D4':'var(--border)'),background:f.cleaningType===id?'rgba(6,182,212,.15)':'var(--surface2)',cursor:'pointer',display:'flex',flexDirection:'column',alignItems:'center',gap:2}},React.createElement('span',{style:{fontSize:18}},c.emoji),React.createElement('span',{style:{fontSize:8,fontWeight:600,color:f.cleaningType===id?'#06B6D4':'var(--text-dim)',whiteSpace:'nowrap'}},c.label))))),
       React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Nom (optionnel)'),React.createElement('input',{type:'text',className:'form-input',placeholder:(CLEANING_TYPES[f.cleaningType]||CLEANING_TYPES.quick).label,value:f.name,onChange:e=>set('name',e.target.value)})),
       React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Prix CHF *'),React.createElement('input',{type:'number',inputMode:'decimal',step:'0.01',className:'form-input',placeholder:'25.00',value:f.price,onChange:e=>set('price',e.target.value)})),
-      React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Note / lieu'),React.createElement('input',{type:'text',className:'form-input',placeholder:'Optionnel…',value:f.note,onChange:e=>set('note',e.target.value)}))
+      React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Note / lieu'),React.createElement('input',{type:'text',className:'form-input',placeholder:'Optionnel…',value:f.note,onChange:e=>set('note',e.target.value)})),
+      React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Fournisseur'),React.createElement(SupplierInput,{value:f.supplier,onChange:v=>set('supplier',v),suppliers}))
     ),
     pType==='parking'&&React.createElement(React.Fragment,null,
       React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Type'),React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:6}},Object.entries(PARKING_TYPES).map(([id,c])=>React.createElement('div',{key:id,onClick:()=>set('parkingType',id),style:{padding:'8px 4px',borderRadius:10,border:'2px solid '+(f.parkingType===id?'#6366F1':'var(--border)'),background:f.parkingType===id?'rgba(99,102,241,.15)':'var(--surface2)',cursor:'pointer',display:'flex',flexDirection:'column',alignItems:'center',gap:2}},React.createElement('span',{style:{fontSize:18}},c.emoji),React.createElement('span',{style:{fontSize:8,fontWeight:600,color:f.parkingType===id?'#6366F1':'var(--text-dim)',whiteSpace:'nowrap',textAlign:'center'}},c.label))))),
       React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Nom (optionnel)'),React.createElement('input',{type:'text',className:'form-input',placeholder:(PARKING_TYPES[f.parkingType]||PARKING_TYPES.parking).label,value:f.name,onChange:e=>set('name',e.target.value)})),
       React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Prix CHF *'),React.createElement('input',{type:'number',inputMode:'decimal',step:'0.01',className:'form-input',placeholder:'5.00',value:f.price,onChange:e=>set('price',e.target.value)})),
-      React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Note / lieu'),React.createElement('input',{type:'text',className:'form-input',placeholder:'Optionnel…',value:f.note,onChange:e=>set('note',e.target.value)}))
+      React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Note / lieu'),React.createElement('input',{type:'text',className:'form-input',placeholder:'Optionnel…',value:f.note,onChange:e=>set('note',e.target.value)})),
+      React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Fournisseur'),React.createElement(SupplierInput,{value:f.supplier,onChange:v=>set('supplier',v),suppliers}))
     ),
     React.createElement('div',{className:'form-section'},React.createElement('button',{type:'button',className:'btn-primary',style:{background:accentColor},onClick:save},existing?'Enregistrer':isMaint?'🛠 Ajouter':isClean?'🧽 Ajouter':isPark?'🅿️ Ajouter':'🔧 Ajouter la pièce'))
   );
@@ -1196,9 +1306,14 @@ function VehicleModal({existing,onClose,onSave}){
   const [ek,setEK]=useState(existing?.extraKm!=null&&existing.extraKm!==0?existing.extraKm:'');
   const [ip,setIP]=useState(existing?.insurancePrice!=null?existing.insurancePrice:'');
   const [is_,setIS]=useState(existing?.insuranceSince||'');
+  const [iFreq,setIFreq]=useState(existing?.insuranceFreq||1);
+  const [modes,setModes]=useState(existing?.drivingModes||[{id:'dm1',name:'Ville',emoji:'🏙️',color:'#3B82F6'},{id:'dm2',name:'Autoroute',emoji:'🛣️',color:'#10B981'},{id:'dm3',name:'Sport',emoji:'🏎️',color:'#EF4444'},{id:'dm4',name:'Eco',emoji:'🌱',color:'#22C55E'},{id:'dm5',name:'Mixte',emoji:'🔀',color:'#F59E0B'}]);
+  const [newModeName,setNewModeName]=useState('');
+  const [newModeEmoji,setNewModeEmoji]=useState('🚗');
+  const [newModeColor,setNewModeColor]=useState('#3B82F6');
   const [sKm,setSKm]=useState(existing?.serviceIntervalKm!=null?existing.serviceIntervalKm:'');
   const [sMo,setSMo]=useState(existing?.serviceIntervalMonths!=null?existing.serviceIntervalMonths:'');
-  const save=()=>{if(!name.trim()){alert('Donnez un nom.');return;}onSave({id:existing?.id||uid(),name:name.trim(),iconId,purchasePrice:pp!==''?+pp:null,purchaseKm:pk!==''?+pk:null,extraKm:ek!==''?+ek:0,insurancePrice:ip!==''?+ip:null,insuranceSince:is_||null,serviceIntervalKm:sKm!==''?+sKm:null,serviceIntervalMonths:sMo!==''?+sMo:null});onClose();};
+  const save=()=>{if(!name.trim()){alert('Donnez un nom.');return;}onSave({id:existing?.id||uid(),name:name.trim(),iconId,purchasePrice:pp!==''?+pp:null,purchaseKm:pk!==''?+pk:null,extraKm:ek!==''?+ek:0,insurancePrice:ip!==''?+ip:null,insuranceSince:is_||null,insuranceFreq:iFreq,serviceIntervalKm:sKm!==''?+sKm:null,serviceIntervalMonths:sMo!==''?+sMo:null,drivingModes:modes});onClose();};
   return React.createElement(Modal,{title:existing?'✏️ Modifier le véhicule':'🚗 Nouveau véhicule',onClose},
     React.createElement('div',{className:'form-section'},React.createElement('label',{className:'form-label'},'Nom *'),React.createElement('input',{type:'text',className:'form-input',placeholder:'BMW M135i…',value:name,onChange:e=>setName(e.target.value)})),
     React.createElement('div',{className:'form-section'},
@@ -1211,8 +1326,29 @@ function VehicleModal({existing,onClose,onSave}){
     // Insurance
     React.createElement('div',{className:'form-section'},
       React.createElement('div',{className:'form-row'},
-        React.createElement('div',null,React.createElement('label',{className:'form-label'},'Assurance (CHF/an)'),React.createElement('input',{type:'number',inputMode:'decimal',className:'form-input',placeholder:'1 200',value:ip,onChange:e=>setIP(e.target.value)})),
-        React.createElement('div',null,React.createElement('label',{className:'form-label'},'Depuis le'),React.createElement('input',{type:'date',className:'form-input',value:is_,onChange:e=>setIS(e.target.value)})),
+        React.createElement('div',null,
+          React.createElement('label',{className:'form-label'},'Assurance CHF (montant payé)'),
+          React.createElement('input',{type:'number',inputMode:'decimal',className:'form-input',placeholder:'700',value:ip,onChange:e=>setIP(e.target.value)})
+        )
+      )),
+      ip!==''&&React.createElement('div',{className:'form-section'},
+        React.createElement('label',{className:'form-label'},'Fréquence de paiement'),
+        React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:6}},
+          [{f:1,label:'1×/an'},{f:2,label:'2×/an'},{f:3,label:'3×/an'},{f:4,label:'4×/an'}].map(({f,label})=>
+            React.createElement('button',{key:f,type:'button',onClick:()=>setIFreq(f),style:{
+              padding:'9px 4px',borderRadius:8,border:'2px solid '+(iFreq===f?'var(--amber)':'var(--border)'),
+              background:iFreq===f?'rgba(245,158,11,.15)':'none',
+              color:iFreq===f?'var(--amber)':'var(--text-dim)',
+              fontSize:12,fontWeight:700,cursor:'pointer',fontFamily:'inherit'
+            }},label)
+          )
+        ),
+        React.createElement('div',{style:{marginTop:8,fontSize:12,color:'var(--text-dim)',textAlign:'center'}},
+          ip!==''&&iFreq?'Paiement de '+(+ip/iFreq).toFixed(2)+' CHF · '+(iFreq===1?'1 fois par an':iFreq+'× par an')+' · '+((+ip/iFreq)*iFreq).toFixed(2)+' CHF/an total':''
+        )
+      ),
+      React.createElement('div',{className:'form-section'},React.createElement('div',{className:'form-row'},
+        React.createElement('div',null,React.createElement('label',{className:'form-label'},'Depuis le'),React.createElement('input',{type:'date',className:'form-input',value:is_,onChange:e=>setIS(e.target.value)}))
       )
     ),
     // Service intervals
@@ -1234,6 +1370,28 @@ function VehicleModal({existing,onClose,onSave}){
       React.createElement('label',{className:'form-label'},'Icône'),
       React.createElement('div',{className:'icon-picker-grid'},Object.entries(ICONS).map(([id,ic])=>React.createElement('div',{key:id,className:`icon-opt ${iconId===id?'selected':''}`,onClick:()=>setIconId(id),title:ic.label},React.createElement(VehicleIcon,{iconId:id,size:32}))))
     ),
+    React.createElement('div',{className:'form-section'},
+      React.createElement('label',{className:'form-label'},'🏎️ Modes de conduite'),
+      React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:6,marginBottom:8}},
+        modes.map((m,idx)=>React.createElement('div',{key:m.id,style:{display:'flex',alignItems:'center',gap:8,padding:'8px 10px',background:'var(--surface2)',borderRadius:8,border:'1px solid var(--border)'}},
+          React.createElement('span',{style:{fontSize:18,width:26,textAlign:'center'}},m.emoji),
+          React.createElement('span',{style:{flex:1,fontSize:13,fontWeight:600}},m.name),
+          React.createElement('div',{style:{width:14,height:14,borderRadius:'50%',background:m.color,flexShrink:0}}),
+          React.createElement('button',{type:'button',onClick:()=>setModes(p=>p.filter((_,i)=>i!==idx)),style:{background:'rgba(239,68,68,.1)',border:'1px solid rgba(239,68,68,.25)',borderRadius:6,width:26,height:26,cursor:'pointer',fontSize:13,display:'flex',alignItems:'center',justifyContent:'center'}},'×')
+        ))
+      ),
+      React.createElement('div',{style:{display:'flex',gap:6,marginBottom:6}},
+        React.createElement('input',{type:'text',className:'form-input',placeholder:'Nom…',value:newModeName,onChange:e=>setNewModeName(e.target.value),style:{flex:2}}),
+        React.createElement('input',{type:'text',className:'form-input',value:newModeEmoji,onChange:e=>setNewModeEmoji(e.target.value),style:{width:48,textAlign:'center',fontSize:18,padding:'0 8px'}}),
+      ),
+      React.createElement('div',{style:{display:'flex',gap:5,flexWrap:'wrap',marginBottom:8}},
+        ['#3B82F6','#10B981','#EF4444','#22C55E','#F59E0B','#A855F7','#06B6D4','#EC4899','#F97316','#64748B'].map(c=>
+          React.createElement('div',{key:c,onClick:()=>setNewModeColor(c),style:{width:22,height:22,borderRadius:'50%',background:c,cursor:'pointer',border:'3px solid '+(newModeColor===c?'#fff':'transparent'),boxSizing:'border-box'}})
+        )
+      ),
+      React.createElement('button',{type:'button',onClick:()=>{if(!newModeName.trim())return;setModes(p=>[...p,{id:'dm'+Date.now(),name:newModeName.trim(),emoji:newModeEmoji,color:newModeColor}]);setNewModeName('');setNewModeEmoji('🚗');},style:{padding:'8px 14px',background:newModeColor,border:'none',borderRadius:8,color:'#fff',fontWeight:700,cursor:'pointer',fontFamily:'inherit',fontSize:13,width:'100%'}},'+ Ajouter ce mode')
+    ),
+
     React.createElement('div',{className:'form-section'},React.createElement('button',{className:'btn-primary',onClick:save},existing?'Enregistrer':'Ajouter le véhicule')),
   );
 }
@@ -1259,8 +1417,54 @@ function SettingsSection({title,icon,children,defaultOpen=false}){
 }
 
 
+// ── AddDrivingMode ──────────────────────────────────────────────────────────
+const MODE_COLORS=['#3B82F6','#10B981','#EF4444','#22C55E','#F59E0B','#A855F7','#06B6D4','#EC4899','#F97316','#64748B'];
+const MODE_EMOJIS=['🏙️','🛣️','🏎️','🌱','🔀','⛰️','🌧️','🌙','🔥','💨'];
+function AddDrivingMode({data,setData}){
+  const [name,setName]=useState('');
+  const [emoji,setEmoji]=useState('🚗');
+  const [color,setColor]=useState('#3B82F6');
+  const [open,setOpen]=useState(false);
+  const add=()=>{
+    if(!name.trim()) return;
+    setData(d=>({...d,drivingModes:[...(d.drivingModes||[]),{id:'dm'+Date.now(),name:name.trim(),emoji,color}]}));
+    setName('');setOpen(false);
+  };
+  if(!open) return React.createElement('button',{type:'button',onClick:()=>setOpen(true),style:{padding:'9px 14px',background:'var(--surface)',border:'2px dashed var(--border)',borderRadius:10,color:'var(--text-muted)',fontSize:13,fontWeight:600,cursor:'pointer',fontFamily:'inherit',width:'100%',textAlign:'center'}},'+ Ajouter un mode');
+  return React.createElement('div',{style:{background:'var(--surface2)',borderRadius:10,border:'1px solid var(--border)',padding:'12px'}},
+    React.createElement('div',{style:{display:'flex',gap:8,marginBottom:10}},
+      React.createElement('input',{type:'text',className:'form-input',placeholder:'Nom du mode…',value:name,onChange:e=>setName(e.target.value),style:{flex:1}}),
+      React.createElement('input',{type:'text',className:'form-input',value:emoji,onChange:e=>setEmoji(e.target.value),style:{width:52,textAlign:'center',fontSize:20}})
+    ),
+    React.createElement('div',{style:{display:'flex',gap:6,flexWrap:'wrap',marginBottom:10}},
+      MODE_COLORS.map(c=>React.createElement('div',{key:c,onClick:()=>setColor(c),style:{width:24,height:24,borderRadius:'50%',background:c,cursor:'pointer',border:'3px solid '+(color===c?'#fff':'transparent'),boxSizing:'border-box'}}))
+    ),
+    React.createElement('div',{style:{display:'flex',gap:8}},
+      React.createElement('button',{type:'button',onClick:add,style:{flex:2,padding:'9px',background:color,border:'none',borderRadius:8,color:'#fff',fontWeight:700,cursor:'pointer',fontFamily:'inherit',fontSize:13}},'✓ Ajouter'),
+      React.createElement('button',{type:'button',onClick:()=>setOpen(false),style:{flex:1,padding:'9px',background:'none',border:'1px solid var(--border)',borderRadius:8,color:'var(--text-dim)',cursor:'pointer',fontFamily:'inherit',fontSize:13}},'Annuler')
+    )
+  );
+}
+
+
+// ── AddSupplierInline ───────────────────────────────────────────────────────
+function AddSupplierInline({data,setData}){
+  const [name,setName]=useState('');
+  const add=()=>{
+    if(!name.trim()) return;
+    if((data.suppliers||[]).includes(name.trim())){setName('');return;}
+    setData(d=>({...d,suppliers:[...(d.suppliers||[]),name.trim()].sort()}));
+    setName('');
+  };
+  return React.createElement('div',{style:{display:'flex',gap:8,marginTop:4}},
+    React.createElement('input',{type:'text',className:'form-input',placeholder:'Ajouter un fournisseur…',value:name,onChange:e=>setName(e.target.value),onKeyDown:e=>e.key==='Enter'&&add(),style:{flex:1}}),
+    React.createElement('button',{type:'button',onClick:add,style:{padding:'0 16px',background:'var(--amber)',border:'none',borderRadius:8,color:'#000',fontWeight:700,cursor:'pointer',fontFamily:'inherit',fontSize:18,flexShrink:0}},'+')
+  );
+}
+
+
 // ── Settings ───────────────────────────────────────────────────────────────
-function Settings({data,exportData,importRef,setData,defState,setShowVehicleEdit,setConfirm,setShowMonthlyReport,setShowManual,setShowBadges,setShowShare,activeV}){
+function Settings({data,exportData,importRef,setData,defState,setShowVehicleEdit,setConfirm,setShowMonthlyReport,setShowManual,setShowBadges,setShowShare,activeV,setShowChangelog}){
   const currentKm=v=>{const t=data.fills.filter(f=>f.vehicleId===v.id).reduce((a,f)=>a+f.km,0);return(v.purchaseKm||0)+(v.extraKm||0)+t;};
   const [themeId,setThemeId]=useState(()=>localStorage.getItem(THEME_KEY)||'dark');
   const [accentId,setAccentId]=useState(()=>localStorage.getItem(ACCENT_KEY)||'amber');
@@ -1356,11 +1560,25 @@ function Settings({data,exportData,importRef,setData,defState,setShowVehicleEdit
       React.createElement('div',{style:{fontSize:11,color:'var(--text-muted)',marginTop:6,textAlign:'right'}},'Sauvegardé automatiquement')
     ),
 
+
+
+    React.createElement(SettingsSection,{title:'Fournisseurs',icon:'🏪'},
+      React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:6,paddingTop:8}},
+        (data.suppliers||[]).length===0&&React.createElement('div',{style:{fontSize:12,color:'var(--text-muted)',textAlign:'center',padding:'8px 0'}},'Aucun fournisseur. Ils sont ajoutés automatiquement lors des achats.'),
+        (data.suppliers||[]).map((s,i)=>React.createElement('div',{key:i,style:{display:'flex',alignItems:'center',gap:10,padding:'9px 12px',background:'var(--surface2)',borderRadius:10,border:'1px solid var(--border)'}},
+          React.createElement('span',{style:{fontSize:16}},'🏪'),
+          React.createElement('span',{style:{flex:1,fontSize:13,fontWeight:600}},s),
+          React.createElement('button',{type:'button',onClick:()=>setConfirm({msg:'Supprimer "'+s+'" ?',cb:()=>setData(d=>({...d,suppliers:(d.suppliers||[]).filter(x=>x!==s)}))}),style:{background:'rgba(239,68,68,.1)',border:'1px solid rgba(239,68,68,.25)',borderRadius:6,width:28,height:28,cursor:'pointer',fontSize:13,display:'flex',alignItems:'center',justifyContent:'center'}},'×')
+        )),
+        React.createElement(AddSupplierInline,{data,setData})
+      )
+    ),
+
     React.createElement(SettingsSection,{title:'Données & Sauvegarde',icon:'💾'},
       React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:10}},
         React.createElement('button',{style:{width:'100%',padding:12,background:'rgba(16,185,129,.1)',color:'var(--green)',border:'1px solid rgba(16,185,129,.3)',borderRadius:8,fontSize:14,fontWeight:600,cursor:'pointer',fontFamily:'inherit'},onClick:exportData},'📤 Exporter (JSON)'),
         React.createElement('div',null,
-          React.createElement('input',{type:'file',accept:'.json',ref:importRef,style:{display:'none'},onChange:e=>{if(e.target.files[0]){const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(d.vehicles&&d.fills){if(!d.parts)d.parts=[];if(!d.services)d.services=[];if(!d.gear)d.gear=[];d.vehicles=d.vehicles.map(v=>({purchasePrice:null,purchaseKm:null,extraKm:0,insurancePrice:null,insuranceSince:null,serviceIntervalKm:null,serviceIntervalMonths:null,...v}));d.fills=d.fills.map(f=>({station:null,...f}));d.parts=d.parts.map(p=>({isMaintenance:false,partType:p.isMaintenance?'maintenance':'tuning',cleaningType:null,parkingType:null,...p}));setData(d);alert('Données importées !');}else alert('Fichier invalide.');}catch{alert('Erreur.');}};r.readAsText(e.target.files[0]);}}}),
+          React.createElement('input',{type:'file',accept:'.json',ref:importRef,style:{display:'none'},onChange:e=>{if(e.target.files[0]){const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(d.vehicles&&d.fills){if(!d.parts)d.parts=[];if(!d.services)d.services=[];if(!d.gear)d.gear=[];d.vehicles=d.vehicles.map(v=>({purchasePrice:null,purchaseKm:null,extraKm:0,insurancePrice:null,insuranceSince:null,insuranceFreq:1,serviceIntervalKm:null,serviceIntervalMonths:null,drivingModes:[{id:'dm1',name:'Ville',emoji:'🏙️',color:'#3B82F6'},{id:'dm2',name:'Autoroute',emoji:'🛣️',color:'#10B981'},{id:'dm3',name:'Sport',emoji:'🏎️',color:'#EF4444'},{id:'dm4',name:'Eco',emoji:'🌱',color:'#22C55E'},{id:'dm5',name:'Mixte',emoji:'🔀',color:'#F59E0B'}],...v}));d.fills=d.fills.map(f=>({station:null,...f}));d.parts=d.parts.map(p=>({isMaintenance:false,partType:p.isMaintenance?'maintenance':'tuning',cleaningType:null,parkingType:null,...p}));setData(d);alert('Données importées !');}else alert('Fichier invalide.');}catch{alert('Erreur.');}};r.readAsText(e.target.files[0]);}}}),
           React.createElement('button',{style:{width:'100%',padding:12,background:'rgba(59,130,246,.1)',color:'var(--blue)',border:'1px solid rgba(59,130,246,.3)',borderRadius:8,fontSize:14,fontWeight:600,cursor:'pointer',fontFamily:'inherit'},onClick:()=>importRef.current.click()},'📥 Importer (JSON)')
         ),
         React.createElement('button',{className:'btn-danger',style:{width:'100%',padding:12},onClick:()=>setConfirm({msg:'Supprimer TOUTES les données ?',cb:()=>setData(defState())})},'🗑 Effacer toutes les données')
@@ -1455,18 +1673,15 @@ function Settings({data,exportData,importRef,setData,defState,setShowVehicleEdit
     React.createElement('div',{className:'card'},
       React.createElement('div',{className:'card-title'},'À propos'),
       React.createElement('div',{style:{fontSize:13,color:'var(--text-dim)',lineHeight:1.8,marginBottom:14}},
-        'CarbuTrack v6.3.3',React.createElement('br'),
+        'CarbuTrack v6.5.0',React.createElement('br'),
         React.createElement('strong',{style:{color:'var(--text)'}},'📱 iPhone : '),
         'Safari → Partager → Sur l\'écran d\'accueil',React.createElement('br'),
         React.createElement('strong',{style:{color:'var(--text)'}},'💻 Windows : '),
         'Chrome/Edge → ⋮ → Installer',
       ),
       React.createElement('div',{style:{display:'flex',gap:10}},
-        React.createElement('button',{
-          type:'button',
-          style:{flex:1,padding:11,background:'rgba(245,158,11,.1)',border:'1px solid rgba(245,158,11,.3)',borderRadius:10,color:'var(--amber)',fontSize:13,fontWeight:600,cursor:'pointer',fontFamily:'inherit',display:'flex',alignItems:'center',justifyContent:'center',gap:6},
-          onClick:()=>setShowManual(true)
-        },'❓ Manuel d\'utilisation'),
+        React.createElement('button',{type:'button',style:{flex:1,padding:11,background:'rgba(245,158,11,.1)',border:'1px solid rgba(245,158,11,.3)',borderRadius:10,color:'var(--amber)',fontSize:13,fontWeight:600,cursor:'pointer',fontFamily:'inherit',display:'flex',alignItems:'center',justifyContent:'center',gap:6},onClick:()=>setShowManual(true)},'❓ Manuel'),
+        React.createElement('button',{type:'button',style:{flex:1,padding:11,background:'rgba(99,102,241,.1)',border:'1px solid rgba(99,102,241,.3)',borderRadius:10,color:'#6366F1',fontSize:13,fontWeight:600,cursor:'pointer',fontFamily:'inherit',display:'flex',alignItems:'center',justifyContent:'center',gap:6},onClick:()=>{setShowChangelog(true);}},'📋 Mises à jour')
       )
     ),
 
@@ -1778,6 +1993,40 @@ function CollapsibleCard({sectionId,title,defaultOpen=true,children,style={},car
       background:'var(--surface)',border:'1px solid var(--border)',borderTop:'none',
       borderRadius:'0 0 14px 14px',padding:'12px 14px',...cardStyle
     }},children)
+  );
+}
+
+
+
+// ── Changelog Modal ────────────────────────────────────────────────────────
+function ChangelogModal({onClose,isPopup=false}){
+  const dismiss=()=>{
+    localStorage.setItem('carbutrack_changelog_seen',CHANGELOG[0]?.version);
+    onClose();
+  };
+  return React.createElement(Modal,{title:isPopup?'🆕 Nouveautés v'+CHANGELOG[0]?.version:'📋 Historique des mises à jour',onClose:dismiss},
+    React.createElement('div',{style:{padding:'0 20px 8px'}},
+      isPopup&&React.createElement('div',{style:{fontSize:12,color:'var(--text-dim)',marginBottom:16,textAlign:'center'}},'Voici ce qui a changé dans cette version'),
+      CHANGELOG.map((entry,ei)=>React.createElement('div',{key:entry.version,style:{marginBottom:20}},
+        React.createElement('div',{style:{display:'flex',alignItems:'center',gap:8,marginBottom:8}},
+          React.createElement('div',{style:{
+            padding:'3px 10px',borderRadius:20,
+            background:ei===0?'var(--amber)':'var(--surface2)',
+            border:'1px solid '+(ei===0?'var(--amber)':'var(--border)'),
+            fontSize:12,fontWeight:700,
+            color:ei===0?'#000':'var(--text-muted)'
+          }},'v'+entry.version),
+          ei===0&&React.createElement('div',{style:{fontSize:11,color:'var(--amber)',fontWeight:600}},'Actuelle')
+        ),
+        React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:6}},
+          entry.items.map((item,i)=>React.createElement('div',{key:i,style:{display:'flex',alignItems:'flex-start',gap:8,fontSize:13,color:'var(--text-dim)'}},
+            React.createElement('span',{style:{flexShrink:0}},item.slice(0,2)),
+            React.createElement('span',null,item.slice(2).trim())
+          ))
+        )
+      )),
+      React.createElement('button',{type:'button',className:'btn-primary',onClick:dismiss},isPopup?'Super, merci !':'Fermer')
+    )
   );
 }
 
@@ -2170,6 +2419,40 @@ function roundRect(ctx,x,y,w,h,r){
 
 
 
+
+// ── Changelog Modal ────────────────────────────────────────────────────────
+function ChangelogModal({onClose,isPopup=false}){
+  const dismiss=()=>{
+    localStorage.setItem('carbutrack_changelog_seen',CHANGELOG[0]?.version);
+    onClose();
+  };
+  return React.createElement(Modal,{title:isPopup?'🆕 Nouveautés v'+CHANGELOG[0]?.version:'📋 Historique des mises à jour',onClose:dismiss},
+    React.createElement('div',{style:{padding:'0 20px 8px'}},
+      isPopup&&React.createElement('div',{style:{fontSize:12,color:'var(--text-dim)',marginBottom:16,textAlign:'center'}},'Voici ce qui a changé dans cette version'),
+      CHANGELOG.map((entry,ei)=>React.createElement('div',{key:entry.version,style:{marginBottom:20}},
+        React.createElement('div',{style:{display:'flex',alignItems:'center',gap:8,marginBottom:8}},
+          React.createElement('div',{style:{
+            padding:'3px 10px',borderRadius:20,
+            background:ei===0?'var(--amber)':'var(--surface2)',
+            border:'1px solid '+(ei===0?'var(--amber)':'var(--border)'),
+            fontSize:12,fontWeight:700,
+            color:ei===0?'#000':'var(--text-muted)'
+          }},'v'+entry.version),
+          ei===0&&React.createElement('div',{style:{fontSize:11,color:'var(--amber)',fontWeight:600}},'Actuelle')
+        ),
+        React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:6}},
+          entry.items.map((item,i)=>React.createElement('div',{key:i,style:{display:'flex',alignItems:'flex-start',gap:8,fontSize:13,color:'var(--text-dim)'}},
+            React.createElement('span',{style:{flexShrink:0}},item.slice(0,2)),
+            React.createElement('span',null,item.slice(2).trim())
+          ))
+        )
+      )),
+      React.createElement('button',{type:'button',className:'btn-primary',onClick:dismiss},isPopup?'Super, merci !':'Fermer')
+    )
+  );
+}
+
+
 // ── Monthly Report Modal ───────────────────────────────────────────────────
 function MonthlyReport({data,vehicleId,onClose}){
   const now=new Date();
@@ -2289,11 +2572,15 @@ function App(){
   const [newBadgePopup,setNewBadgePopup]=useState(null);
   const prevBadgesRef=useRef(null);
 
-  // ── Auto-show tutorial on first launch (no data) ──
+  // ── Auto-show tutorial on first launch ──
   useEffect(()=>{
     const seen=localStorage.getItem('carbutrack_tutorial_seen');
-    if(!seen){
-      setTimeout(()=>setShowTutorial(true),600);
+    if(!seen) setTimeout(()=>setShowTutorial(true),600);
+    // Show changelog on version update
+    const lastSeenVersion=localStorage.getItem('carbutrack_changelog_seen');
+    const currentVersion=CHANGELOG[0]?.version;
+    if(lastSeenVersion!==currentVersion&&seen){
+      setTimeout(()=>setShowChangelog(true),800);
     }
   },[]);
 
@@ -2334,6 +2621,8 @@ function App(){
   const [showAddGear,setShowAddGear]=useState(false);
   const [editGear,setEditGear]=useState(null);
   const [gearFilter,setGearFilter]=useState('all');
+  const [supplierSearch,setSupplierSearch]=useState('');
+  const [showChangelog,setShowChangelog]=useState(false);
   const importRef=useRef();
 
   useEffect(()=>{saveData(data);},[data]);
@@ -2440,9 +2729,9 @@ function App(){
     })();
     const insurancePaidToday=(()=>{
       if(!vehicle?.insurancePrice||!vehicle?.insuranceSince) return null;
-      const since=new Date(vehicle.insuranceSince),today=new Date();
-      if(since>today) return 0;
-      return +((today-since)/(1000*60*60*24)*vehicle.insurancePrice/365).toFixed(2);
+      const freq=vehicle.insuranceFreq||1;
+      // Affiche le coût annuel total (pas un prorata)
+      return +(vehicle.insurancePrice*freq).toFixed(2);
     })();
     const totalFuel=stats?stats.totalChf:0;
     const totalCost=insurancePaidToday!=null?+(totalFuel+insurancePaidToday).toFixed(2):null;
@@ -2584,7 +2873,7 @@ function App(){
             React.createElement('div',{style:{textAlign:'center',padding:'12px 6px',borderRight:'1px solid var(--border)'}},React.createElement('div',{style:{fontSize:17,fontWeight:700,color:'var(--amber)',fontVariantNumeric:'tabular-nums'}},totalFuel.toFixed(2)),React.createElement('div',{style:{fontSize:9,color:'var(--text-muted)',marginTop:3,fontWeight:700,textTransform:'uppercase',letterSpacing:'.5px'}},'⛽ Essence')),
             React.createElement('div',{style:{textAlign:'center',padding:'12px 6px',borderRight:'1px solid var(--border)'}},
               insurancePaidToday!=null
-                ?React.createElement(React.Fragment,null,React.createElement('div',{style:{fontSize:17,fontWeight:700,color:'var(--blue)',fontVariantNumeric:'tabular-nums'}},insurancePaidToday.toFixed(2)),React.createElement('div',{style:{fontSize:9,color:'var(--text-muted)',marginTop:3,fontWeight:700,textTransform:'uppercase',letterSpacing:'.5px'}},'🛡 Assurance'))
+                ?React.createElement(React.Fragment,null,React.createElement('div',{style:{fontSize:17,fontWeight:700,color:'var(--blue)',fontVariantNumeric:'tabular-nums'}},insurancePaidToday.toFixed(2)),React.createElement('div',{style:{fontSize:9,color:'var(--text-muted)',marginTop:3,fontWeight:700,textTransform:'uppercase',letterSpacing:'.5px'}},'🛡 Assurance/an'))
                 :React.createElement(React.Fragment,null,React.createElement('div',{style:{fontSize:17,fontWeight:700,color:'var(--text-muted)'}},'–'),React.createElement('div',{style:{fontSize:9,color:'var(--text-muted)',marginTop:3,fontWeight:700,textTransform:'uppercase',letterSpacing:'.5px'}},'🛡 Assurance'),React.createElement('div',{style:{fontSize:8,color:'var(--text-muted)',marginTop:1}},'À renseigner'))
             ),
             React.createElement('div',{style:{textAlign:'center',padding:'12px 6px'}},React.createElement('div',{style:{fontSize:17,fontWeight:700,color:'var(--green)',fontVariantNumeric:'tabular-nums'}},totalCost!=null?totalCost.toFixed(2):totalFuel.toFixed(2)),React.createElement('div',{style:{fontSize:9,color:'var(--text-muted)',marginTop:3,fontWeight:700,textTransform:'uppercase',letterSpacing:'.5px'}},'💰 Total courant'))
@@ -2623,6 +2912,76 @@ function App(){
 
         // SP95/SP98 + STATIONS
         // ── Carburant & Stations ──
+        // ── MODES DE CONDUITE — conso comparée ──
+        (()=>{
+          const modes=vehicle?.drivingModes||[];
+          if(!modes.length||!vFills.some(f=>f.drivingMode)) return null;
+          // Calcul L/100 moyen par mode
+          const modeStats={};
+          vFills.forEach(f=>{
+            if(!f.drivingMode||!f.km||f.km<=0) return;
+            if(!modeStats[f.drivingMode]) modeStats[f.drivingMode]={totalL:0,totalKm:0,count:0,totalCost:0};
+            modeStats[f.drivingMode].totalL+=f.quantity;
+            modeStats[f.drivingMode].totalKm+=f.km;
+            modeStats[f.drivingMode].count++;
+            modeStats[f.drivingMode].totalCost+=f.pricePerL*f.quantity;
+          });
+          const modeData=modes
+            .filter(m=>modeStats[m.id]&&modeStats[m.id].totalKm>0)
+            .map(m=>{
+              const s=modeStats[m.id];
+              return{
+                ...m,
+                l100:+((s.totalL/s.totalKm)*100).toFixed(2),
+                avgCost:+(s.totalCost/s.count).toFixed(2),
+                fills:s.count,
+                totalKm:Math.round(s.totalKm),
+              };
+            })
+            .sort((a,b)=>a.l100-b.l100);
+          if(!modeData.length) return null;
+          const maxL100=Math.max(...modeData.map(m=>m.l100));
+          const minL100=modeData[0].l100;
+          return React.createElement(CollapsibleCard,{sectionId:'dash_modes',title:'🏎️ Modes de conduite'},
+            React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:10}},
+              modeData.map((m,i)=>{
+                const isEco=i===0;
+                const isWorst=i===modeData.length-1&&modeData.length>1;
+                const barPct=Math.max(15,(m.l100/maxL100)*100);
+                return React.createElement('div',{key:m.id},
+                  React.createElement('div',{style:{display:'flex',alignItems:'center',gap:10,marginBottom:5}},
+                    React.createElement('div',{style:{width:32,height:32,borderRadius:8,background:m.color+'22',border:'1px solid '+m.color+'44',display:'flex',alignItems:'center',justifyContent:'center',fontSize:16,flexShrink:0}},m.emoji),
+                    React.createElement('div',{style:{flex:1}},
+                      React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}},
+                        React.createElement('div',{style:{display:'flex',alignItems:'center',gap:6}},
+                          React.createElement('span',{style:{fontSize:13,fontWeight:700,color:'var(--text)'}},m.name),
+                          isEco&&React.createElement('span',{style:{fontSize:9,fontWeight:700,color:m.color,background:m.color+'18',borderRadius:4,padding:'1px 5px'}},'✓ ÉCON.'),
+                          isWorst&&React.createElement('span',{style:{fontSize:9,fontWeight:700,color:'var(--red)',background:'rgba(239,68,68,.1)',borderRadius:4,padding:'1px 5px'}},'↑ + CONS.')
+                        ),
+                        React.createElement('div',{style:{display:'flex',alignItems:'baseline',gap:4}},
+                          React.createElement('span',{style:{fontSize:18,fontWeight:700,color:isEco?'var(--green)':isWorst?'var(--red)':m.color,fontVariantNumeric:'tabular-nums'}},m.l100),
+                          React.createElement('span',{style:{fontSize:11,color:'var(--text-muted)'}},'L/100')
+                        )
+                      ),
+                      React.createElement('div',{style:{height:6,background:'var(--border)',borderRadius:3,overflow:'hidden'}},
+                        React.createElement('div',{style:{height:'100%',borderRadius:3,background:isEco?'var(--green)':isWorst?'var(--red)':m.color,width:barPct.toFixed(1)+'%',transition:'width .6s'}})
+                      )
+                    )
+                  ),
+                  React.createElement('div',{style:{fontSize:10,color:'var(--text-muted)',marginLeft:42,display:'flex',gap:12}},
+                    React.createElement('span',null,m.fills+' plein'+(m.fills>1?'s':'')),
+                    React.createElement('span',null,m.totalKm.toLocaleString('fr-CH')+' km'),
+                    React.createElement('span',null,'moy. '+m.avgCost.toFixed(2)+' CHF/plein')
+                  )
+                );
+              }),
+              modeData.length>1&&React.createElement('div',{style:{marginTop:4,paddingTop:10,borderTop:'1px solid var(--border)',fontSize:11,color:'var(--text-dim)',textAlign:'center'}},
+                'Différence : '+(modeData[modeData.length-1].l100-modeData[0].l100).toFixed(2)+' L/100 entre '+modeData[0].name+' et '+modeData[modeData.length-1].name
+              )
+            )
+          );
+        })(),
+
         React.createElement(CollapsibleCard,{sectionId:'dash_fuel_types',title:'⛽ Carburant & Stations'},
           React.createElement('div',{className:'dash-grid'},
             React.createElement('div',null,React.createElement('div',{className:'card'},
@@ -2686,6 +3045,7 @@ function App(){
                     React.createElement('div',{className:'fill-date'},fmtDate(f.date)+(st?' · '+st.label:'')),
                     React.createElement('div',{className:'fill-title'},React.createElement('span',{className:'fuel-badge fuel-'+f.fuelType.toLowerCase(),style:{marginRight:6}},f.fuelType),f.quantity+' L · '+f.pricePerL.toFixed(3)+' CHF/L'),
                     React.createElement('div',{className:'fill-meta'},(Number.isInteger(f.km)?f.km:+f.km.toFixed(1))+' km parcourus'+(f.note?' · '+f.note:'')),
+                    f.drivingMode&&(()=>{const m=(vehicle?.drivingModes||[]).find(x=>x.id===f.drivingMode);return m?React.createElement('span',{style:{display:'inline-flex',alignItems:'center',gap:3,fontSize:10,color:m.color,background:m.color+'18',borderRadius:6,padding:'2px 7px',marginTop:2}},m.emoji+' '+m.name):null;})(),
                     React.createElement('div',{className:'actions-row'},
                       React.createElement('button',{className:'btn-edit',onClick:()=>setEditFill(f)},'✏️ Modifier'),
                       React.createElement('button',{className:'btn-danger',onClick:()=>setConfirm({msg:'Supprimer ce plein ?',cb:()=>setData(d=>({...d,fills:d.fills.filter(x=>x.id!==f.id)}))})}, '🗑 Supprimer')
@@ -2717,7 +3077,9 @@ function App(){
     const totalPark=parkParts.reduce((a,p)=>a+p.price,0);
     const purchPrice=vehicle?.purchasePrice;
     const grandTotal=purchPrice!=null?totalTuning+purchPrice:null;
-    const filtered=tuningFilter==='tuning'?tuningParts:tuningFilter==='maintenance'?maintParts:tuningFilter==='cleaning'?cleanParts:tuningFilter==='parking'?parkParts:vParts;
+    const filteredByType=tuningFilter==='tuning'?tuningParts:tuningFilter==='maintenance'?maintParts:tuningFilter==='cleaning'?cleanParts:tuningFilter==='parking'?parkParts:vParts;
+    const filtered=supplierSearch.trim()===''?filteredByType:filteredByType.filter(p=>(p.supplier||'').toLowerCase().includes(supplierSearch.toLowerCase()));
+    const allSuppliers=[...new Set(vParts.map(p=>p.supplier||'').filter(Boolean))].sort();
     const cdTuning=groupByParts(vParts,tuningPeriod);
     const cdTuningOnly=groupByParts(tuningParts,tuningPeriod);
     const cdMaintOnly=groupByParts(maintParts,tuningPeriod);
@@ -2756,6 +3118,19 @@ function App(){
           React.createElement('span',{style:{fontSize:20,fontWeight:700,fontVariantNumeric:'tabular-nums',color:'#A855F7'}},periodTotalAchat.toFixed(2)+' CHF')
         )
       ),
+      allSuppliers.length>0&&React.createElement('div',{style:{padding:'0 20px 10px',position:'relative'}},
+        React.createElement('input',{
+          type:'text',className:'form-input',
+          placeholder:'🔍 Filtrer par fournisseur…',
+          value:supplierSearch,
+          onChange:e=>setSupplierSearch(e.target.value),
+          style:{paddingRight:supplierSearch?36:14}
+        }),
+        supplierSearch&&React.createElement('button',{
+          type:'button',onClick:()=>setSupplierSearch(''),
+          style:{position:'absolute',right:30,top:'50%',transform:'translateY(-50%)',background:'none',border:'none',cursor:'pointer',fontSize:16,color:'var(--text-muted)',padding:4}
+        },'✕')
+      ),
       React.createElement('div',{className:'inner-tabs',style:{flexWrap:'wrap'}},
         React.createElement('button',{className:'inner-tab '+(tuningFilter==='all'?'active':''),onClick:()=>setTuningFilter('all')},'Tout ('+vParts.length+')'),
         React.createElement('button',{className:'inner-tab '+(tuningFilter==='tuning'?'active':''),onClick:()=>setTuningFilter('tuning')},'🔧 Pièce ('+tuningParts.length+')'),
@@ -2781,6 +3156,7 @@ function App(){
             React.createElement('div',{className:'fill-main'},
               React.createElement('div',{className:'fill-date'},fmtDate(p.date)+' · '+typeLabel),
               React.createElement('div',{className:'fill-title'},p.name),
+              p.supplier&&React.createElement('div',{style:{display:'inline-flex',alignItems:'center',gap:4,fontSize:11,color:'var(--text-muted)',background:'var(--surface2)',borderRadius:6,padding:'2px 7px',marginTop:3}},React.createElement('span',null,'🏪'),p.supplier),
               isMaint&&doneItems.length>0&&React.createElement('div',{style:{marginTop:6,display:'flex',flexDirection:'column',gap:3}},
                 doneItems.map(item=>React.createElement('div',{key:item.id,style:{display:'flex',justifyContent:'space-between',alignItems:'center',fontSize:12}},
                   React.createElement('span',{style:{color:'var(--text-dim)',display:'flex',alignItems:'center',gap:4}},React.createElement('span',{style:{color:'var(--orange)',fontSize:10}},'✓'),item.label),
@@ -3031,7 +3407,7 @@ function App(){
     if(tab==='gear')return React.createElement(Gear);
     if(tab==='service')return React.createElement(Service);
     if(tab==='charts')return React.createElement(Charts);
-    return React.createElement(Settings,{data,exportData,importRef,setData,defState,setShowVehicleEdit,setConfirm,setShowMonthlyReport,setShowManual,setShowBadges,setShowShare,activeV});
+    return React.createElement(Settings,{data,exportData,importRef,setData,defState,setShowVehicleEdit,setConfirm,setShowMonthlyReport,setShowManual,setShowBadges,setShowShare,activeV,setShowChangelog});
   };
 
   return React.createElement('div',{className:'app'},
@@ -3047,12 +3423,13 @@ function App(){
     React.createElement('div',{className:'tab-bar'},
       React.createElement('div',{className:'tab-bar-inner'},navItems.map(n=>React.createElement('button',{key:n.id,className:`tab-btn ${tab===n.id?'active':''}`,onClick:()=>changeTab(n.id)},React.createElement('span',{className:'tab-icon'},n.icon),n.label)))
     ),
-    (showAdd||editFill)&&React.createElement(FillModal,{vehicleId:activeV,existing:editFill,onClose:()=>{setShowAdd(false);setEditFill(null);},onSave:saveFill,allFills:vFills,vehicle}),
-    (showAddPart||editPart)&&React.createElement(PartModal,{vehicleId:activeV,existing:editPart,onClose:()=>{setShowAddPart(false);setEditPart(null);},onSave:savePart,vehicle:data.vehicles.find(v=>v.id===activeV)}),
+    (showAdd||editFill)&&React.createElement(FillModal,{vehicleId:activeV,existing:editFill,onClose:()=>{setShowAdd(false);setEditFill(null);},onSave:saveFill,allFills:vFills,vehicle,drivingModes:(data.vehicles.find(v=>v.id===activeV)||{}).drivingModes||[]}),
+    (showAddPart||editPart)&&React.createElement(PartModal,{vehicleId:activeV,existing:editPart,onClose:()=>{setShowAddPart(false);setEditPart(null);},onSave:p=>{savePart(p);if(p.supplier&&p.supplier.trim()&&!(data.suppliers||[]).includes(p.supplier.trim()))setData(d=>({...d,suppliers:[...(d.suppliers||[]),p.supplier.trim()].sort()}));},vehicle:data.vehicles.find(v=>v.id===activeV),drivingModes:(vehicle?.drivingModes)||[],suppliers:data.suppliers||[]}),
     (showAddService||editService)&&React.createElement(ServiceModal,{vehicleId:activeV,existing:editService,onClose:()=>{setShowAddService(false);setEditService(null);},onSave:saveService,vehicle:data.vehicles.find(v=>v.id===activeV)}),
     showVehicleEdit&&React.createElement(VehicleModal,{existing:showVehicleEdit.vehicle,onClose:()=>setShowVehicleEdit(null),onSave:saveVehicle}),
     showMonthlyReport&&React.createElement(MonthlyReport,{data,vehicleId:activeV,onClose:()=>setShowMonthlyReport(false)}),
     showTutorial&&React.createElement(Tutorial,{onClose:dismissTutorial}),
+    showChangelog&&React.createElement(ChangelogModal,{isPopup:true,onClose:()=>setShowChangelog(false)}),
     showManual&&React.createElement(ManualModal,{onClose:()=>setShowManual(false)}),
     showShare&&React.createElement(ShareReport,{data,vehicleId:activeV,onClose:()=>setShowShare(false)}),
     showBadges&&React.createElement(BadgesModal,{data,vehicleId:activeV,onClose:()=>setShowBadges(false)}),

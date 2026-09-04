@@ -865,6 +865,27 @@ const calcRecords=(fills)=>{
 
 // ── Changelog ─────────────────────────────────────────────────────────────
 const CHANGELOG=[
+  {version:'6.5.4',date:'2026',items:[
+    '📝 Note service affichee avant les operations cochees',
+    '🚗 Selecteur vehicule dans Reglages',
+  ]},
+  {version:'6.5.0',date:'2026',items:[
+    '🏪 Liste globale de fournisseurs avec autocompletion',
+    '🏪 Gestion fournisseurs dans Reglages (ajout, suppression)',
+  ]},
+  {version:'6.4.6',date:'2026',items:[
+    '🏎️ Graphique consommation par mode de conduite sur Dashboard',
+  ]},
+  {version:'6.4.3',date:'2026',items:[
+    '🏎️ Modes de conduite par vehicule (dans Reglages vehicule)',
+    '🛡️ Assurance avec frequence de paiement (1x, 2x, 3x, 4x par an)',
+    '📍 Calculateur km a une date dans Reglages',
+  ]},
+  {version:'6.4.0',date:'2026',items:[
+    '🏎️ Modes de conduite dans les pleins (Ville, Autoroute, Sport, Eco…)',
+    '⛽ Mode prefere preselectionne automatiquement',
+    '🛡️ Assurance : choix frequence de paiement',
+  ]},
   {version:'6.3.4',date:'2026',items:[
     '🏪 Champ Fournisseur sur toutes les pieces Achat',
     '🔍 Barre de recherche par fournisseur dans Achat',
@@ -1264,12 +1285,12 @@ function ServiceModal({vehicleId,existing,onClose,onSave,vehicle=null}){
       React.createElement('div',null,React.createElement('label',{className:'form-label'},'Kilométrage *'),React.createElement('input',{type:'number',inputMode:'numeric',className:'form-input',placeholder:'ex: 45000',value:f.km,onChange:e=>set('km',e.target.value)}))
     )),
     React.createElement('div',{className:'form-section'},
-      React.createElement('label',{className:'form-label'},'Opérations effectuées'),
-      React.createElement('div',{className:'checklist'},getServiceItems(vehicle||{}).map(item=>React.createElement('div',{key:item.id,className:`check-item ${f.checks.includes(item.id)?'checked':''}`,onClick:()=>toggleCheck(item.id)},React.createElement('div',{className:'check-box'},f.checks.includes(item.id)?'✓':''),React.createElement('span',{className:'check-lbl'},item.label))))
+      React.createElement('label',{className:'form-label'},'Note / observations'),
+      React.createElement('textarea',{className:'form-input',placeholder:'Ex: Bruit suspect, remplacement amortisseurs…',value:f.note,onChange:e=>set('note',e.target.value),style:{minHeight:72}})
     ),
     React.createElement('div',{className:'form-section'},
-      React.createElement('label',{className:'form-label'},'Notes supplémentaires'),
-      React.createElement('textarea',{className:'form-input',placeholder:'Ex: Remplacement amortisseurs…',value:f.note,onChange:e=>set('note',e.target.value)})
+      React.createElement('label',{className:'form-label'},'Opérations effectuées'),
+      React.createElement('div',{className:'checklist'},getServiceItems(vehicle||{}).map(item=>React.createElement('div',{key:item.id,className:`check-item ${f.checks.includes(item.id)?'checked':''}`,onClick:()=>toggleCheck(item.id)},React.createElement('div',{className:'check-box'},f.checks.includes(item.id)?'✓':''),React.createElement('span',{className:'check-lbl'},item.label))))
     ),
     // Reset service checkbox — uniquement si intervalles configurés
     hasInterval&&React.createElement('div',{
@@ -1447,6 +1468,54 @@ function AddDrivingMode({data,setData}){
 }
 
 
+// ── KmAtDateCalc — kilométrage estimé à une date donnée ───────────────────
+function KmAtDateCalc({vehicle,vFills}){
+  const [targetDate,setTargetDate]=useState(new Date().toISOString().slice(0,10));
+  if(!vehicle) return React.createElement('div',{style:{padding:'12px 0',color:'var(--text-muted)',fontSize:13,textAlign:'center'}},'Aucun véhicule sélectionné');
+
+  const calc=()=>{
+    const target=new Date(targetDate);
+    const baseKm=(vehicle.purchaseKm||0)+(vehicle.extraKm||0);
+    // Trier les pleins par date
+    const sorted=[...vFills].sort((a,b)=>a.date.localeCompare(b.date));
+    // Sommer les km jusqu'à la date cible incluse
+    const kmUpTo=sorted
+      .filter(f=>new Date(f.date)<=target)
+      .reduce((acc,f)=>acc+f.km,0);
+    const estimatedKm=Math.round(baseKm+kmUpTo);
+    // Trouver le plein le plus proche
+    const fillsBefore=sorted.filter(f=>new Date(f.date)<=target);
+    const lastFill=fillsBefore.length>0?fillsBefore[fillsBefore.length-1]:null;
+    return{estimatedKm,lastFill,hasFills:fillsBefore.length>0};
+  };
+
+  const result=calc();
+
+  return React.createElement('div',{style:{paddingTop:8}},
+    React.createElement('div',{style:{fontSize:12,color:'var(--text-dim)',marginBottom:10}},'Estimation du kilométrage à une date précise, basée sur les pleins enregistrés.'),
+    React.createElement('div',{className:'form-section'},
+      React.createElement('label',{className:'form-label'},'Date'),
+      React.createElement('input',{type:'date',className:'form-input',value:targetDate,onChange:e=>setTargetDate(e.target.value),max:new Date().toISOString().slice(0,10)})
+    ),
+    result.hasFills
+      ?React.createElement('div',{style:{background:'var(--surface2)',borderRadius:12,padding:'16px',border:'1px solid var(--border)'}},
+          React.createElement('div',{style:{textAlign:'center',marginBottom:12}},
+            React.createElement('div',{style:{fontSize:11,fontWeight:700,color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:'.5px',marginBottom:6}},'📍 Kilométrage estimé'),
+            React.createElement('div',{style:{fontSize:32,fontWeight:800,color:'var(--amber)',fontVariantNumeric:'tabular-nums'}},result.estimatedKm.toLocaleString('fr-CH')),
+            React.createElement('div',{style:{fontSize:11,color:'var(--text-muted)',marginTop:2}},'km · au '+new Date(targetDate).toLocaleDateString('fr-CH',{day:'numeric',month:'long',year:'numeric'}))
+          ),
+          result.lastFill&&React.createElement('div',{style:{fontSize:11,color:'var(--text-dim)',textAlign:'center',paddingTop:10,borderTop:'1px solid var(--border)'}},
+            'Dernier plein avant cette date : '+new Date(result.lastFill.date).toLocaleDateString('fr-CH',{day:'numeric',month:'short',year:'numeric'})
+          ),
+          (vehicle.purchaseKm==null||vehicle.purchaseKm===0)&&React.createElement('div',{style:{fontSize:11,color:'var(--amber)',marginTop:8,textAlign:'center'}},'⚠️ Renseignez le km achat dans le vehicule pour plus de precision')
+        )
+      :React.createElement('div',{style:{background:'var(--surface2)',borderRadius:12,padding:'16px',border:'1px solid var(--border)',textAlign:'center',color:'var(--text-muted)',fontSize:13}},
+          'Aucun plein enregistré avant cette date'
+        )
+  );
+}
+
+
 // ── AddSupplierInline ───────────────────────────────────────────────────────
 function AddSupplierInline({data,setData}){
   const [name,setName]=useState('');
@@ -1464,7 +1533,9 @@ function AddSupplierInline({data,setData}){
 
 
 // ── Settings ───────────────────────────────────────────────────────────────
-function Settings({data,exportData,importRef,setData,defState,setShowVehicleEdit,setConfirm,setShowMonthlyReport,setShowManual,setShowBadges,setShowShare,activeV,setShowChangelog}){
+function Settings({data,exportData,importRef,setData,defState,setShowVehicleEdit,setConfirm,setShowMonthlyReport,setShowManual,setShowBadges,setShowShare,activeV,setShowChangelog,vehicle=null}){
+  const [settingsVehicleId,setSettingsVehicleId]=React.useState(activeV);
+  const settingsVehicle=data.vehicles.find(v=>v.id===settingsVehicleId)||vehicle||data.vehicles[0]||null;
   const currentKm=v=>{const t=data.fills.filter(f=>f.vehicleId===v.id).reduce((a,f)=>a+f.km,0);return(v.purchaseKm||0)+(v.extraKm||0)+t;};
   const [themeId,setThemeId]=useState(()=>localStorage.getItem(THEME_KEY)||'dark');
   const [accentId,setAccentId]=useState(()=>localStorage.getItem(ACCENT_KEY)||'amber');
@@ -1488,6 +1559,18 @@ function Settings({data,exportData,importRef,setData,defState,setShowVehicleEdit
   );
   return React.createElement('div',{className:'page-wrap'},
     React.createElement('div',{className:'page-header'},React.createElement('div',{className:'page-title'},'Réglages')),
+    data.vehicles.length>1&&React.createElement('div',{style:{margin:'0 20px 12px',display:'flex',gap:8,overflowX:'auto',WebkitOverflowScrolling:'touch'}},
+      data.vehicles.map(v=>React.createElement('button',{key:v.id,type:'button',
+        onClick:()=>setSettingsVehicleId(v.id),
+        style:{flexShrink:0,display:'flex',alignItems:'center',gap:8,padding:'8px 16px',borderRadius:20,
+          border:'1px solid '+(settingsVehicleId===v.id?'var(--amber)':'var(--border)'),
+          background:settingsVehicleId===v.id?'rgba(245,158,11,.12)':'none',
+          cursor:'pointer',fontFamily:'inherit',fontSize:13,fontWeight:600,
+          color:settingsVehicleId===v.id?'var(--amber)':'var(--text-dim)'}},
+        React.createElement(VehicleIcon,{iconId:v.iconId,size:18}),
+        v.name
+      ))
+    ),
 
     React.createElement(SettingsSection,{title:'Véhicules',icon:'🚗',defaultOpen:false},
       React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 0 8px'}},
@@ -1561,6 +1644,11 @@ function Settings({data,exportData,importRef,setData,defState,setShowVehicleEdit
     ),
 
 
+
+
+    React.createElement(SettingsSection,{title:'Kilométrage à une date',icon:'📍'},
+      React.createElement(KmAtDateCalc,{vehicle:settingsVehicle,vFills:data.fills.filter(f=>f.vehicleId===(settingsVehicle?.id||activeV))})
+    ),
 
     React.createElement(SettingsSection,{title:'Fournisseurs',icon:'🏪'},
       React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:6,paddingTop:8}},
@@ -1673,7 +1761,7 @@ function Settings({data,exportData,importRef,setData,defState,setShowVehicleEdit
     React.createElement('div',{className:'card'},
       React.createElement('div',{className:'card-title'},'À propos'),
       React.createElement('div',{style:{fontSize:13,color:'var(--text-dim)',lineHeight:1.8,marginBottom:14}},
-        'CarbuTrack v6.5.0',React.createElement('br'),
+        'CarbuTrack v6.5.5',React.createElement('br'),
         React.createElement('strong',{style:{color:'var(--text)'}},'📱 iPhone : '),
         'Safari → Partager → Sur l\'écran d\'accueil',React.createElement('br'),
         React.createElement('strong',{style:{color:'var(--text)'}},'💻 Windows : '),
@@ -2037,55 +2125,61 @@ const TUTORIAL_STEPS=[
   {
     id:'welcome',icon:'⛽',color:'#F59E0B',
     title:'Bienvenue sur CarbuTrack !',
-    desc:'Votre carnet de bord numérique pour suivre toutes les dépenses liées à vos véhicules (voiture, moto, scooter). Voici un rapide tour !',
+    desc:'Votre carnet de bord numerique pour suivre toutes les depenses liees a vos vehicules (voiture, moto, scooter). Voici un rapide tour !',
     tip:null,
   },
   {
-    id:'dashboard',icon:'🏁',color:'#10B981',
+    id:'dashboard',icon:'🏠',color:'#10B981',
     title:'Tableau de bord',
-    desc:'La page d\'accueil résume tout : kilométrage actuel, prochain plein estimé, coûts totaux (carburant + assurance), prix de revente estimé et historique complet de vos pleins.',
-    tip:'Appuyez sur + en haut à droite pour enregistrer un plein rapidement.',
+    desc:'Resumé complet : kilometrage actuel, prochain plein estime, couts totaux, prix de revente estime, consommation par mode de conduite et badges.\nLes sections sont repliables — appuyez sur le titre pour les ouvrir/fermer.',
+    tip:'Appuyez sur + pour enregistrer un plein rapidement.',
   },
   {
     id:'fill',icon:'⛽',color:'#3B82F6',
     title:'Enregistrer un plein',
-    desc:'Pour chaque plein, indiquez : la station, le type de carburant (SP95/SP98), le prix au litre, les litres mis, et les km parcourus depuis le dernier plein.',
-    tip:'Les km parcourus (pas le total compteur) permettent de calculer votre consommation L/100 km.',
+    desc:'Pour chaque plein : station, carburant (SP95/SP98), prix au litre, litres, et km parcourus.\n\nDeux modes km :\n📏 Km parcourus — depuis le dernier plein\n🔢 Km compteur — total affiche sur le tableau de bord (calcul auto)\n\nLe carburant prefere par station et le mode de conduite le plus utilise sont pre-selectionnes automatiquement.',
+    tip:'Les km parcourus (pas le total compteur) calculent votre consommation L/100 km.',
   },
   {
     id:'achat',icon:'🛒',color:'#A855F7',
     title:'Onglet Achat',
-    desc:'Suivez toutes vos dépenses véhicule en 4 catégories :\n🔧 Pièces / tuning\n🛠 Maintenance (vidange, freins…)\n🧽 Nettoyage (lavage, détailing…)\n🅿️ Parking / péages / vignette',
-    tip:'La liste de maintenance s\'adapte automatiquement (moto ou voiture). Vous pouvez aussi ajouter vos propres pièces personnalisées.',
+    desc:'4 categories de depenses vehicule :\n🔧 Pieces / tuning\n🛠 Maintenance — checklist voiture/moto + pieces personnalisees\n🧽 Nettoyage (lavage, ceramique, detailing…)\n🅿️ Parking / peages / vignette / ferry\n\nChaque entree peut avoir un fournisseur (Amazon, Dafy…) — liste avec autocompletion.',
+    tip:'Une barre de recherche filtre les entrees par fournisseur.',
   },
   {
     id:'gear',icon:'🎒',color:'#EC4899',
-    title:'Onglet Équipement',
-    desc:'Gérez votre équipement personnel non lié à un véhicule : casque, blouson, gants, bottes, intercom Cardo, bagagerie et plus encore.',
-    tip:'Le total équipement est affiché séparément du budget véhicule.',
+    title:'Onglet Equipement',
+    desc:'Casque, blouson, gants, bottes, intercom Cardo, bagagerie… tout ce qui est personnel et non lie a un vehicule specifique.',
+    tip:'Le total equipement est affiche separement du budget vehicule.',
   },
   {
     id:'service',icon:'🛠️',color:'#14B8A6',
     title:'Onglet Service',
-    desc:'Enregistrez vos révisions avec une checklist détaillée. Configurez les intervalles (km et/ou mois) dans les Réglages pour recevoir des alertes avant l\'échéance.',
-    tip:'Une alerte 🚨 apparaît sur toutes les pages quand le service approche.',
+    desc:'Enregistrez vos revisions avec note + checklist adaptee voiture/moto.\nConfigurez les intervalles (km et/ou mois) dans Reglages → vehicule pour le compte a rebours.\n\nLa case "Reinitialiser le compteur" dans le formulaire remet les alertes a zero sans modifier les autres entrees.',
+    tip:'Une alerte 🚨 apparait sur toutes les pages quand le service approche.',
   },
   {
     id:'charts',icon:'📊',color:'#6366F1',
     title:'Onglet Graphiques',
-    desc:'7 graphiques avec périodes glissantes (7j → Tout) : dépenses, prix du carburant dans le temps, coût par plein, litres, km, consommation L/100 km, prix moyen par station et comparaison multi-véhicules.',
-    tip:'Le point vert = votre plein le moins cher. Le rouge = le plus cher.',
+    desc:'8 graphiques avec periodes glissantes (7j → Tout) :\n• Depenses CHF, prix CHF/L, cout par plein\n• Litres, km parcourus, consommation L/100\n• Prix moyen par station 🏪\n• Comparaison multi-vehicules',
+    tip:'Le point vert = plein le moins cher, rouge = le plus cher.',
+  },
+  {
+    id:'badges',icon:'🏆',color:'#F59E0B',
+    title:'Badges et Records',
+    desc:'14 badges a debloquer (premier plein, 50 pleins, eco-conducteur, fidelite station…). Une notification 🎉 apparait a chaque nouveau badge.\nVos records personnels (meilleur prix, meilleure conso, plus gros plein…) sont visibles depuis le bouton Badges sur le Dashboard.',
+    tip:'Les badges se debloquent automatiquement !',
   },
   {
     id:'settings',icon:'⚙️',color:'#94A3B8',
-    title:'Réglages',
-    desc:'Configurez vos véhicules (prix d\'achat, km, assurance, intervalles service), personnalisez l\'apparence (12 thèmes, 12 couleurs, 8 textures) et gérez vos données (export/import JSON).',
-    tip:'Exportez régulièrement vos données en JSON pour les sauvegarder.',
+    title:'Reglages',
+    desc:'Menus deroulants par theme :\n🚗 Vehicules — prix, km, assurance (montant + frequence), intervalles service, modes de conduite personalises\n🎨 Apparence — 12 themes, mode auto jour/nuit, 12 couleurs, 8 textures\n🔔 Notifications — rapport mensuel automatique\n📝 Bloc-notes\n📍 Kilometrage a une date precisee\n🏪 Fournisseurs\n💾 Donnees (export/import JSON)\n📲 QR code partage',
+    tip:'Exportez regulierement vos donnees en JSON pour les sauvegarder.',
   },
   {
-    id:'ready',icon:'🚀',color:'#F59E0B',
-    title:'Vous êtes prêt !',
-    desc:'Commencez par configurer votre véhicule dans les Réglages, puis enregistrez votre premier plein. Ce manuel reste disponible à tout moment depuis Réglages → ❓ Manuel.',
+    id:'ready',icon:'🚀',color:'#10B981',
+    title:'Vous etes pret !',
+    desc:'Commencez par configurer votre vehicule dans les Reglages, puis enregistrez votre premier plein. Ce manuel reste disponible depuis Reglages → A propos → Manuel.',
     tip:null,
   },
 ];
@@ -3169,7 +3263,10 @@ function App(){
                   parseFloat(ci.price)>0?React.createElement('span',{style:{color:'var(--orange)',fontWeight:600,fontVariantNumeric:'tabular-nums'}},parseFloat(ci.price).toFixed(2)+' CHF'):React.createElement('span',{style:{color:'var(--text-muted)'}},'–')
                 ))
               ),
-              p.note&&React.createElement('div',{className:'fill-meta',style:{marginTop:4}},p.note),
+              p.note&&React.createElement('div',{style:{marginTop:6,padding:'6px 10px',background:'var(--surface2)',borderRadius:8,border:'1px solid var(--border)',fontSize:12}},
+                React.createElement('span',{style:{color:'var(--text-muted)',fontWeight:600,marginRight:5}},'📝'),
+                React.createElement('span',{style:{color:'var(--text-dim)'}},p.note)
+              ),
               React.createElement('div',{className:'actions-row'},
                 React.createElement('button',{className:'btn-edit',onClick:()=>setEditPart(p)},'✏️ Modifier'),
                 React.createElement('button',{className:'btn-danger',onClick:()=>setConfirm({msg:'Supprimer "'+p.name+'" ?',cb:()=>setData(d=>({...d,parts:(d.parts||[]).filter(x=>x.id!==p.id)}))})}, '🗑 Supprimer')
@@ -3286,8 +3383,16 @@ function App(){
                 React.createElement('button',{onClick:()=>setConfirm({msg:'Supprimer ce service ?',cb:()=>setData(d=>({...d,services:(d.services||[]).filter(x=>x.id!==sv.id)}))}),style:{background:'rgba(239,68,68,.1)',border:'1px solid rgba(239,68,68,.25)',borderRadius:8,width:32,height:32,cursor:'pointer',fontSize:14,display:'flex',alignItems:'center',justifyContent:'center'}},'🗑')
               )
             ),
+            sv.note&&!isReset&&React.createElement('div',{style:{
+              marginBottom:8,padding:'7px 10px',
+              background:'var(--surface2)',borderRadius:8,
+              border:'1px solid var(--border)',
+              fontSize:12,display:'flex',alignItems:'flex-start',gap:6
+            }},
+              React.createElement('span',{style:{flexShrink:0,fontSize:14}},'📝'),
+              React.createElement('span',{style:{color:'var(--text-dim)',lineHeight:1.5}},sv.note)
+            ),
             done.length>0&&React.createElement('div',{className:'service-checks'},done.map(i=>React.createElement('span',{key:i.id,className:'check-badge check-done'},'✓ '+i.label))),
-            sv.note&&React.createElement('div',{className:'service-note'},sv.note)
           );
         })
     );
@@ -3407,7 +3512,7 @@ function App(){
     if(tab==='gear')return React.createElement(Gear);
     if(tab==='service')return React.createElement(Service);
     if(tab==='charts')return React.createElement(Charts);
-    return React.createElement(Settings,{data,exportData,importRef,setData,defState,setShowVehicleEdit,setConfirm,setShowMonthlyReport,setShowManual,setShowBadges,setShowShare,activeV,setShowChangelog});
+    return React.createElement(Settings,{data,exportData,importRef,setData,defState,setShowVehicleEdit,setConfirm,setShowMonthlyReport,setShowManual,setShowBadges,setShowShare,activeV,setShowChangelog,vehicle});
   };
 
   return React.createElement('div',{className:'app'},
